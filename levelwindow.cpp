@@ -50,22 +50,34 @@ void LevelWindow::initGame()
     applyLevelSize();
 
     leftSec = totalSec;
+    m_elapsedMs = 0;
+    m_clock.invalidate();
     removedPairs = 0;
     gameFinished = false;
     isPaused = false;
     m_control->setInputEnabled(true);
 
-    if (labTime) {
-        labTime->setText(QString("第%1关  剩余 %2 / 总计 %3")
-            .arg(m_level)
-            .arg(formatTime(leftSec))
-            .arg(formatTime(totalSec)));
-    }
+    updateTimeLabel();
 
-    if (btnPause) btnPause->setText("暂停");
+    if (btnPause) {
+        btnPause->setText("暂停");
+        btnPause->setEnabled(true);
+    }
+    if (btnReset) btnReset->setEnabled(true);
+    if (btnHint) btnHint->setEnabled(true);
     if (pauseMask) pauseMask->hide();
 
     m_switchingLevel = false;
+}
+
+// 刷新关卡模式的剩余时间标签（保留当前关卡号）
+void LevelWindow::updateTimeLabel()
+{
+    if (!labTime) return;
+    labTime->setText(QString("第%1关  剩余 %2 / 总计 %3")
+        .arg(m_level)
+        .arg(formatTime(leftSec))
+        .arg(formatTime(totalSec)));
 }
 
 // 关卡通关处理，解锁下一关按钮，自动进入下一关，显示过关提示
@@ -75,8 +87,8 @@ void LevelWindow::onGameCleared()
     m_switchingLevel = true;
 
     {
-        QSettings s("YourCompany", "LLK_Refresh");
-        int unlockedMax = s.value("level/unlockedMax", 1).toInt();
+        QSettings s;
+        int unlockedMax = qBound(1, s.value("level/unlockedMax", 1).toInt(), 3);
         if (m_level >= unlockedMax && m_level < 3) {
             s.setValue("level/unlockedMax", m_level + 1);
         }
@@ -90,7 +102,7 @@ void LevelWindow::onGameCleared()
     m_control->setInputEnabled(false);
     isPaused = true;
     gameFinished = true;
-    if (timer) timer->stop();
+    stopTiming();
 
     ++m_level;
 
@@ -101,9 +113,10 @@ void LevelWindow::onGameCleared()
         createBoard();
         refreshBoard();
 
-        if (timer) timer->start(1000);
-
         GlassMessageBox::information(this, "过关", QString("恭喜通过，进入第%1关！").arg(m_level));
+
+        // 过关提示关闭后再开始下一关计时
+        startTiming();
         });
 }
 

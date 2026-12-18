@@ -53,7 +53,11 @@ protected:
 
     void refreshBoard();
     void refreshCell(int x, int y);
-    void refreshCells(const std::vector<Point>& pts);
+    void resetScore();
+
+    // 弹出模态对话框前后暂停/恢复游戏内计时（默认无操作，由计时模式重写）
+    virtual void pauseForModalDialog() {}
+    virtual void resumeAfterModalDialog() {}
 
     virtual void onGameCleared();
     virtual bool isGameFinished() const;
@@ -62,10 +66,6 @@ protected:
     void closeEvent(QCloseEvent* event) override;
 
     void paintEvent(QPaintEvent* event) override;
-
-    void mousePressEvent(QMouseEvent* event) override;
-    void mouseMoveEvent(QMouseEvent* event) override;
-    void mouseReleaseEvent(QMouseEvent* event) override;
 
     QWidget* topWidget;
     QWidget* infoWidget;
@@ -96,9 +96,6 @@ protected:
 
     int cellSize;
 
-    qreal m_linkAlpha = 1.0;
-    QVariantAnimation* m_linkFadeAnim = nullptr;
-
     virtual void onPairRemoved() {}
 
     bool m_forceClosing = false;
@@ -110,8 +107,6 @@ private:
     QPixmap m_bgPix;
     QPixmap m_bgScaled;
     QSize m_bgScaledSize;
-
-    WindowDragState m_dragState;
 
 private slots:
     void onControlCellSelected(int x, int y);

@@ -20,8 +20,13 @@ protected:
     void onGameCleared() override;
     bool isGameFinished() const override;
 
+    void pauseForModalDialog() override;
+    void resumeAfterModalDialog() override;
+
 private:
     QElapsedTimer m_elapsed;
+    qint64 m_elapsedBaseMs = 0;
+    bool m_timing = false;
     bool m_finished = false;
 };
 

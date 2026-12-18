@@ -32,16 +32,40 @@ void ClassicWindow::startGame()
 {
     createBoard();
     refreshBoard();
+    m_elapsedBaseMs = 0;
     m_elapsed.start();
+    m_timing = true;
+}
+
+// 弹窗/确认框期间冻结计时，关闭后恢复
+void ClassicWindow::pauseForModalDialog()
+{
+    if (!m_timing || m_finished) return;
+    m_elapsedBaseMs += m_elapsed.elapsed();
+    m_elapsed.invalidate();
+    m_timing = false;
+}
+
+void ClassicWindow::resumeAfterModalDialog()
+{
+    if (m_timing || m_finished) return;
+    m_elapsed.start();
+    m_timing = true;
 }
 
 // 游戏完成后的处理，记录成绩并显示结算信息
 void ClassicWindow::onGameCleared()
 {
     if (m_finished) return;
+
+    if (m_timing && m_elapsed.isValid()) {
+        m_elapsedBaseMs += m_elapsed.elapsed();
+        m_elapsed.invalidate();
+        m_timing = false;
+    }
     m_finished = true;
 
-    int usedSec = int(m_elapsed.elapsed() / 1000);
+    int usedSec = int(m_elapsedBaseMs / 1000);
     if (usedSec < 0) usedSec = 0;
 
     bool ok = false;

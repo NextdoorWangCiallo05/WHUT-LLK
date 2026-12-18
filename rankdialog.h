@@ -2,34 +2,22 @@
 #ifndef RANKDIALOG_H
 #define RANKDIALOG_H
 
-#include "windowdrag.h"
-#include <QDialog>
-#include <QPropertyAnimation>
-#include <QGraphicsOpacityEffect>
+#include "rankdialogbase.h"
 
-class QTableWidget;
-class QPushButton;
-
-class RankDialog : public QDialog
+class RankDialog : public RankDialogBase
 {
     Q_OBJECT
 public:
     explicit RankDialog(QWidget* parent = nullptr);
 
 protected:
-    void mousePressEvent(QMouseEvent* event) override;
-    void mouseMoveEvent(QMouseEvent* event) override;
-    void mouseReleaseEvent(QMouseEvent* event) override;
-
-private:
-    void refreshTable();
-
-    QTableWidget* table;
-    QPushButton* btnExport;
-    QPushButton* btnClear;
-    QPushButton* btnClose;
-
-    WindowDragState m_dragState;
+    QList<RankDialogEntry> loadEntries() const override;
+    bool exportRecords(const QString& filePath) const override;
+    void clearRecords() override;
+    QString clearQuestion() const override;
+    QString clearDoneText() const override;
+    QString exportDialogTitle() const override;
+    QString defaultExportFileName() const override;
 };
 
 #endif

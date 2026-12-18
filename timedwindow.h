@@ -3,9 +3,9 @@
 #define TIMEDWINDOW_H
 
 #include "gamewindow.h"
+#include <QElapsedTimer>
 #include <QTimer>
 #include <QLabel>
-#include <QProgressBar>
 #include <QPropertyAnimation>
 #include <QGraphicsOpacityEffect>
 #include <QResizeEvent>
@@ -32,9 +32,20 @@ protected:
     void setPaused(bool paused);
     void updatePauseMaskGeometry();
 
+    // 基于真实经过时间的计时控制，避免定时器自减漂移
+    void startTiming();
+    void stopTiming();
+    int computeLeftSec() const;
+    virtual void updateTimeLabel();
+    virtual bool shouldRecordRank() const { return true; }
+
+    void pauseForModalDialog() override;
+    void resumeAfterModalDialog() override;
+
     QTimer* timer = nullptr;
+    QElapsedTimer m_clock;
+    qint64 m_elapsedMs = 0;
     QLabel* labTime = nullptr;
-    QProgressBar* timeBar = nullptr;
     QLabel* pauseSubLabel = nullptr;
 
     int leftSec = 0;

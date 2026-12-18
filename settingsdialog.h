@@ -1,7 +1,6 @@
 #pragma once
 #ifndef SETTINGSDIALOG_H
 #define SETTINGSDIALOG_H
-#include "windowdrag.h"
 
 #include <QDialog>
 #include <QPropertyAnimation>
@@ -20,12 +19,6 @@ class SettingsDialog : public QDialog
 public:
     explicit SettingsDialog(QWidget* parent = nullptr);
 
-
-protected:
-    void mousePressEvent(QMouseEvent* event) override;
-    void mouseMoveEvent(QMouseEvent* event) override;
-    void mouseReleaseEvent(QMouseEvent* event) override;
-
 private:
     void refreshUi();
     void restoreDefaults();
@@ -43,8 +36,6 @@ private:
 
     QPushButton* btnRestoreDefault;
     QPushButton* btnClose;
-
-    WindowDragState m_dragState;
 };
 
 #endif

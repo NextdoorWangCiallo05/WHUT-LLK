@@ -2,8 +2,6 @@
 #ifndef HELPDIALOG_H
 #define HELPDIALOG_H
 
-#include "windowdrag.h"
-
 #include <QDialog>
 #include <QPropertyAnimation>
 #include <QGraphicsOpacityEffect>
@@ -24,9 +22,6 @@ private:
     QLabel* titleLabel;
     QLabel* contentLabel;
     QPushButton* closeBtn;
-    bool m_closing = false;
-
-    WindowDragState m_dragState;
 };
 
 #endif

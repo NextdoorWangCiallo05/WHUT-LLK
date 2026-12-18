@@ -17,6 +17,9 @@ protected:
     QString helpTitle() const override;
     QString helpText() const override;
 
+    void updateTimeLabel() override;
+    bool shouldRecordRank() const override { return false; }
+
 private:
     void applyLevelSize();
 

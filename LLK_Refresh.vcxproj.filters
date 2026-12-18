@@ -65,6 +65,9 @@
     <ClCompile Include="rankdialog.cpp">
       <Filter>Source Files\Front-End</Filter>
     </ClCompile>
+    <ClCompile Include="rankdialogbase.cpp">
+      <Filter>Source Files\Front-End</Filter>
+    </ClCompile>
     <ClCompile Include="rankselectdialog.cpp">
       <Filter>Source Files\Front-End</Filter>
     </ClCompile>
@@ -115,7 +118,10 @@
     <ClInclude Include="rankmanager.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="windowround.h">
+    <ClInclude Include="rankdialogbase.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="rankutil.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="windowdrag.h">

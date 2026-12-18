@@ -34,14 +34,14 @@ bool ThemeManager::exists(const QString& qrcPath) const
 // 从配置中加载当前主题设置，如果没有则使用默认值 "classic"
 void ThemeManager::load()
 {
-    QSettings s("YourCompany", "LLK_Refresh");
+    QSettings s;
     m_theme = ensureThemeName(s.value("ui/theme", "classic").toString());
 }
 
 // 将当前主题设置保存到配置中
 void ThemeManager::save()
 {
-    QSettings s("YourCompany", "LLK_Refresh");
+    QSettings s;
     s.setValue("ui/theme", m_theme);
 }
 

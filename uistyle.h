@@ -14,6 +14,23 @@
 #include <QObject>
 #include <QHash>
 
+#include "thememanager.h"
+#include "windowdrag.h"
+
+// 为对话框统一设置玻璃背景，并在主题切换时自动刷新
+static inline void applyGlassDialogBackground(QDialog* dlg)
+{
+    if (!dlg) return;
+    auto apply = [dlg]() {
+        const QString path = ThemeManager::instance().backgroundPathDialog();
+        dlg->setStyleSheet(QString(
+            "QDialog { border-image: url(%1) 0 0 0 0 stretch stretch; }"
+        ).arg(path));
+    };
+    apply();
+    QObject::connect(&ThemeManager::instance(), &ThemeManager::themeChanged, dlg, apply);
+}
+
 // 这个文件定义了一些玻璃风格的UI样式和辅助函数，供整个应用程序使用
 static inline QString glassButtonStyle(const QColor& baseColor)
 {
@@ -224,6 +241,9 @@ static inline void setupGlassDialogTopBar(
     topLayout->addWidget(btnClose);
 
     QObject::connect(btnClose, &QPushButton::clicked, dlg, &QDialog::reject);
+
+    // 所有对话框统一支持从顶栏拖动窗口
+    installTopBarDrag(topWidget, dlg);
 
     mainLayout->insertWidget(0, topWidget);
 }

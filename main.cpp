@@ -7,6 +7,9 @@
 
 int main(int argc, char* argv[])
 {
+    QCoreApplication::setOrganizationName("WHUT-LLK");
+    QCoreApplication::setApplicationName("LLK_Refresh");
+
     QApplication a(argc, argv);
 
     // 应用图标
@@ -29,7 +32,13 @@ int main(int argc, char* argv[])
         AudioManager::instance().playBgm(pickThemeBgm());
         });
 
-    MainWindow w;
-    w.show();
-    return a.exec();
+    MainWindow* w = new MainWindow();
+    w->setAttribute(Qt::WA_DeleteOnClose, true);
+    w->show();
+
+    const int ret = a.exec();
+
+    // 在 QApplication 销毁前释放音频对象，避免静态单例析构顺序问题
+    AudioManager::instance().shutdown();
+    return ret;
 }

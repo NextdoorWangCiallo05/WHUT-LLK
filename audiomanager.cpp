@@ -1,15 +1,17 @@
 #include "audiomanager.h"
+#include <QCoreApplication>
 #include <QSettings>
 #include <QSoundEffect>
 #include <QMediaPlayer>
 #include <QAudioOutput>
 #include <QDebug>
+#include <QTimer>
 #include <QUrl>
 
 // 这个文件实现了 AudioManager 类，负责管理游戏的背景音乐和音效，包括播放、停止、调整音量和静音等功能。
 // 它使用了 Qt 的多媒体模块来处理音频，并通过 QSettings 来保存用户的音频设置。
 // 设计上，AudioManager 是一个单例类，确保全局只有一个实例来管理音频资源。它预创建了两个 QSoundEffect 对象来复用，避免频繁创建销毁带来的性能问题。
-// 通过信号 audioStateChanged，AudioManager 可以通知界面更新音频相关的状态显示，例如音量滑块和静音按钮的状态。
+// 音量等设置的变化会在防抖延迟后写入 QSettings。
 
 AudioManager::AudioManager(QObject* parent)
     : QObject(parent),
@@ -21,17 +23,52 @@ AudioManager::AudioManager(QObject* parent)
     m_muted(false),
     m_sfxMuted(false)
 {
-    QSettings s("YourCompany", "LLK_Refresh");
-    m_volume = s.value("audio/volume", 50).toInt();
+    QSettings s;
+    m_volume = qBound(0, s.value("audio/volume", 50).toInt(), 100);
     m_muted = s.value("audio/muted", false).toBool();
     m_sfxMuted = s.value("audio/sfxMuted", false).toBool();
+
+    // 音量滑块拖动时延迟写盘，避免每次数值变化都写配置文件
+    m_saveTimer = new QTimer(this);
+    m_saveTimer->setSingleShot(true);
+    m_saveTimer->setInterval(300);
+    connect(m_saveTimer, &QTimer::timeout, this, &AudioManager::saveSettingsNow);
 }
 
-// 获取单例实例
+// 获取单例实例（挂在 QApplication 下，避免退出时静态对象析构顺序问题）
 AudioManager& AudioManager::instance()
 {
-    static AudioManager ins;
-    return ins;
+    static AudioManager* ins = new AudioManager(QCoreApplication::instance());
+    return *ins;
+}
+
+// 退出前显式释放音频对象
+void AudioManager::shutdown()
+{
+    if (m_saveTimer && m_saveTimer->isActive()) {
+        m_saveTimer->stop();
+        saveSettingsNow();
+    }
+    if (m_player) {
+        m_player->stop();
+        m_player->setAudioOutput(nullptr);
+        delete m_player;
+        m_player = nullptr;
+    }
+    if (m_output) {
+        delete m_output;
+        m_output = nullptr;
+    }
+    if (m_clickSfx) {
+        m_clickSfx->stop();
+        delete m_clickSfx;
+        m_clickSfx = nullptr;
+    }
+    if (m_clearSfx) {
+        m_clearSfx->stop();
+        delete m_clearSfx;
+        m_clearSfx = nullptr;
+    }
 }
 
 // 初始化播放器和音效对象
@@ -93,7 +130,6 @@ void AudioManager::setVolume(int v)
     if (m_clearSfx) m_clearSfx->setVolume(m_volume / 100.0);
 
     saveSettings();
-    emit audioStateChanged();
 }
 
 // 获取当前音量
@@ -108,7 +144,6 @@ void AudioManager::setMuted(bool m)
     m_muted = m;
     if (m_output) m_output->setMuted(m_muted);
     saveSettings();
-    emit audioStateChanged();
 }
 
 // 获取当前静音状态
@@ -117,10 +152,17 @@ bool AudioManager::isMuted() const
     return m_muted;
 }
 
-// 设置音效静音状态
+// 延迟保存设置（防抖）
 void AudioManager::saveSettings()
 {
-    QSettings s("YourCompany", "LLK_Refresh");
+    if (m_saveTimer) m_saveTimer->start();
+    else saveSettingsNow();
+}
+
+// 立即将音频设置写入配置文件
+void AudioManager::saveSettingsNow()
+{
+    QSettings s;
     s.setValue("audio/volume", m_volume);
     s.setValue("audio/muted", m_muted);
     s.setValue("audio/sfxMuted", m_sfxMuted);
@@ -154,7 +196,6 @@ void AudioManager::setSfxMuted(bool m)
     if (m_sfxMuted == m) return;
     m_sfxMuted = m;
     saveSettings();
-    emit audioStateChanged();
 }
 
 // 获取当前音效静音状态

@@ -17,14 +17,7 @@ LevelSelectDialog::LevelSelectDialog(QWidget* parent)
     setFixedSize(520, 300);
     setModal(true);
 
-    auto applyDialogBg = [this]() {
-        const QString path = ThemeManager::instance().backgroundPathDialog();
-        setStyleSheet(QString(
-            "QDialog { border-image: url(%1) 0 0 0 0 stretch stretch; }"
-        ).arg(path));
-        };
-    applyDialogBg();
-    connect(&ThemeManager::instance(), &ThemeManager::themeChanged, this, applyDialogBg);
+    applyGlassDialogBackground(this);
 
     QVBoxLayout* lay = new QVBoxLayout(this);
     lay->setContentsMargins(16, 16, 16, 16);
@@ -107,7 +100,7 @@ LevelSelectDialog::LevelSelectDialog(QWidget* parent)
 // 根据解锁状态刷新关卡按钮的样式和可用性，未解锁的关卡显示灰色并禁用
 void LevelSelectDialog::refreshLockState()
 {
-    QSettings s("YourCompany", "LLK_Refresh");
+    QSettings s;
     int unlockedMax = s.value("level/unlockedMax", 1).toInt();
     if (unlockedMax < 1) unlockedMax = 1;
     if (unlockedMax > 3) unlockedMax = 3;

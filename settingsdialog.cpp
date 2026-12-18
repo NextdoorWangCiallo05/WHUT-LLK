@@ -26,14 +26,7 @@ SettingsDialog::SettingsDialog(QWidget* parent)
     setFixedSize(500, 600);
     setModal(true);
 
-    auto applyDialogBg = [this]() {
-        const QString path = ThemeManager::instance().backgroundPathDialog();
-        setStyleSheet(QString(
-            "QDialog { border-image: url(%1) 0 0 0 0 stretch stretch; }"
-        ).arg(path));
-        };
-    applyDialogBg();
-    connect(&ThemeManager::instance(), &ThemeManager::themeChanged, this, applyDialogBg);
+    applyGlassDialogBackground(this);
 
     QVBoxLayout* layout = new QVBoxLayout(this);
     layout->setContentsMargins(16, 16, 16, 16);
@@ -427,17 +420,17 @@ QComboBox:focus {
         });
 
     connect(autoShuffleCheck, &QCheckBox::toggled, this, [=](bool checked) {
-        QSettings s("YourCompany", "LLK_Refresh");
+        QSettings s;
         s.setValue("game/autoShuffle", checked);
         });
 
     connect(timedMinutesSpin, qOverload<int>(&QSpinBox::valueChanged), this, [=](int minutes) {
-        QSettings s("YourCompany", "LLK_Refresh");
+        QSettings s;
         s.setValue("game/timedModeTotalSec", minutes * 60);
         });
 
     connect(scorePerPairSpin, qOverload<int>(&QSpinBox::valueChanged), this, [=](int score) {
-        QSettings s("YourCompany", "LLK_Refresh");
+        QSettings s;
         s.setValue("game/scorePerPair", score);
         });
 
@@ -467,11 +460,11 @@ void SettingsDialog::refreshUi()
     muteCheck->setChecked(AudioManager::instance().isMuted());
     sfxMuteCheck->setChecked(AudioManager::instance().isSfxMuted());
 
-    QSettings s("YourCompany", "LLK_Refresh");
+    QSettings s;
     bool autoShuffle = s.value("game/autoShuffle", true).toBool();
     autoShuffleCheck->setChecked(autoShuffle);
 
-    scorePerPairSpin->setValue(s.value("game/scorePerPair", 5).toInt());
+    scorePerPairSpin->setValue(qBound(1, s.value("game/scorePerPair", 5).toInt(), 100));
 
     int totalSec = s.value("game/timedModeTotalSec", 600).toInt();
     int minutes = totalSec / 60;
@@ -491,43 +484,21 @@ void SettingsDialog::refreshUi()
 // 恢复默认设置并保存到配置文件
 void SettingsDialog::restoreDefaults()
 {
-    volumeSlider->setValue(50);
-    muteCheck->setChecked(false);
-    sfxMuteCheck->setChecked(false);
-    autoShuffleCheck->setChecked(true);
-    timedMinutesSpin->setValue(10);
-    scorePerPairSpin->setValue(5);
-
-    QSettings s("YourCompany", "LLK_Refresh");
-    s.setValue("audio/volume", 50);
-    s.setValue("audio/muted", false);
-    s.setValue("audio/sfxMuted", false);
-    s.setValue("game/autoShuffle", true);
-    s.setValue("game/timedModeTotalSec", 600);
-    s.setValue("game/scorePerPair", 5);
+    {
+        QSettings s;
+        s.setValue("audio/volume", 50);
+        s.setValue("audio/muted", false);
+        s.setValue("audio/sfxMuted", false);
+        s.setValue("game/autoShuffle", true);
+        s.setValue("game/timedModeTotalSec", 600);
+        s.setValue("game/scorePerPair", 5);
+    }
 
     AudioManager::instance().setVolume(50);
     AudioManager::instance().setMuted(false);
     AudioManager::instance().setSfxMuted(false);
-    volumeLabel->setText("50");
-    volumeIconLabel->setText("VOL");
+    ThemeManager::instance().setCurrentTheme("classic");
 
-}
-
-void SettingsDialog::mousePressEvent(QMouseEvent* event)
-{
-    if (handleWindowDragMousePress(this, event, m_dragState)) return;
-    QDialog::mousePressEvent(event);
-}
-
-void SettingsDialog::mouseMoveEvent(QMouseEvent* event)
-{
-    if (handleWindowDragMouseMove(this, event, m_dragState)) return;
-    QDialog::mouseMoveEvent(event);
-}
-
-void SettingsDialog::mouseReleaseEvent(QMouseEvent* event)
-{
-    handleWindowDragMouseRelease(event, m_dragState);
-    QDialog::mouseReleaseEvent(event);
+    // 统一通过 refreshUi 同步所有控件与标签显示
+    refreshUi();
 }

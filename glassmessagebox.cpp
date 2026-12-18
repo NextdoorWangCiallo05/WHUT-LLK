@@ -15,14 +15,7 @@ static void showGlassMsg(QWidget* parent, const QString& title, const QString& t
     dlg.setFixedSize(360, 200);
     dlg.setModal(true);
 
-    auto applyDialogBg = [&dlg]() {
-        const QString path = ThemeManager::instance().backgroundPathDialog();
-        dlg.setStyleSheet(QString(
-            "QDialog { border-image: url(%1) 0 0 0 0 stretch stretch; }"
-        ).arg(path));
-        };
-    applyDialogBg();
-    QObject::connect(&ThemeManager::instance(), &ThemeManager::themeChanged, &dlg, applyDialogBg);
+    applyGlassDialogBackground(&dlg);
 
     auto* lay = new QVBoxLayout(&dlg);
     lay->setContentsMargins(16, 16, 16, 16);
@@ -73,14 +66,7 @@ bool GlassMessageBox::question(QWidget* parent, const QString& title, const QStr
     dlg.setFixedSize(380, 220);
     dlg.setModal(true);
 
-    auto applyDialogBg = [&dlg]() {
-        const QString path = ThemeManager::instance().backgroundPathDialog();
-        dlg.setStyleSheet(QString(
-            "QDialog { border-image: url(%1) 0 0 0 0 stretch stretch; }"
-        ).arg(path));
-        };
-    applyDialogBg();
-    QObject::connect(&ThemeManager::instance(), &ThemeManager::themeChanged, &dlg, applyDialogBg);
+    applyGlassDialogBackground(&dlg);
 
     auto* lay = new QVBoxLayout(&dlg);
     lay->setContentsMargins(16, 16, 16, 16);

@@ -2,7 +2,6 @@
 #ifndef RESULTDIALOG_H
 #define RESULTDIALOG_H
 
-#include "windowdrag.h"
 #include <QDialog>
 #include <QPropertyAnimation>
 #include <QGraphicsOpacityEffect>
@@ -25,9 +24,7 @@ private:
     QLabel* gradeLabel;
     QPushButton* okBtn;
 
-    QString calcGrade(bool win, int usedSec, int leftSec) const;
-
-    WindowDragState m_dragState;
+    QString calcGrade(bool win, int totalSec, int leftSec) const;
 };
 
 #endif

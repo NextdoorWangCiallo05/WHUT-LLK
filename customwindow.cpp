@@ -38,14 +38,7 @@ bool CustomWindow::askBoardSize(int& r, int& c)
     dlg.setFixedSize(360, 360);
     dlg.setModal(true);
 
-    auto applyDialogBg = [&dlg]() {
-        const QString path = ThemeManager::instance().backgroundPathDialog();
-        dlg.setStyleSheet(QString(
-            "QDialog { border-image: url(%1) 0 0 0 0 stretch stretch; }"
-        ).arg(path));
-        };
-    applyDialogBg();
-    QObject::connect(&ThemeManager::instance(), &ThemeManager::themeChanged, &dlg, applyDialogBg);
+    applyGlassDialogBackground(&dlg);
 
     QVBoxLayout* root = new QVBoxLayout(&dlg);
     root->setContentsMargins(16, 16, 16, 16);

@@ -15,14 +15,7 @@ RankSelectDialog::RankSelectDialog(QWidget* parent)
     setFixedSize(520, 280);
     setModal(true);
 
-    auto applyDialogBg = [this]() {
-        const QString path = ThemeManager::instance().backgroundPathDialog();
-        setStyleSheet(QString(
-            "QDialog { border-image: url(%1) 0 0 0 0 stretch stretch; }"
-        ).arg(path));
-        };
-    applyDialogBg();
-    connect(&ThemeManager::instance(), &ThemeManager::themeChanged, this, applyDialogBg);
+    applyGlassDialogBackground(this);
 
     QVBoxLayout* lay = new QVBoxLayout(this);
     lay->setContentsMargins(16, 16, 16, 16);

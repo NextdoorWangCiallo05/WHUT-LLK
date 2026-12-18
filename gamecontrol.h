@@ -26,7 +26,7 @@ public:
     void drawLinkPath(const std::vector<Point>& path);
     void clearLinkPath();
 
-    void shuffle();
+    bool shuffle();
     bool shuffleUntilSolvable(int maxTry = 50);
 
     bool isFinished() const;
@@ -43,7 +43,6 @@ public:
     int cols() const { return m_cols; }
 
     quint64 boardEpoch() const { return m_boardEpoch; }
-    void incrementEpoch();
 
     bool hasSelectedCell() const { return m_hasSelected; }
     Point selectedPoint() const { return m_lastPoint; }
@@ -68,14 +67,13 @@ signals:
     void hintCleared(Point a, Point b);
     void linkPathUpdated();
     void linkPathCleared();
-    void boardNeedsRefresh();
-    void cellsNeedRefresh(const std::vector<Point>& pts);
     void gameCleared();
     void noSolutionAutoShuffled();
     void noSolutionManualShuffleNeeded();
 
 private:
     void checkPostRemoveState();
+    void clearSelectionState();
 
 private:
     GameLogic* m_logic;
@@ -95,6 +93,7 @@ private:
 
     bool m_inputEnabled;
     quint64 m_boardEpoch;
+    quint64 m_matchSeq = 0;
 };
 
 #endif

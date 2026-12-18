@@ -17,14 +17,7 @@ ResultDialog::ResultDialog(QWidget* parent)
     setFixedSize(460, 340);
     setModal(true);
 
-    auto applyDialogBg = [this]() {
-        const QString path = ThemeManager::instance().backgroundPathDialog();
-        setStyleSheet(QString(
-            "QDialog { border-image: url(%1) 0 0 0 0 stretch stretch; }"
-        ).arg(path));
-        };
-    applyDialogBg();
-    connect(&ThemeManager::instance(), &ThemeManager::themeChanged, this, applyDialogBg);
+    applyGlassDialogBackground(this);
 
     QVBoxLayout* lay = new QVBoxLayout(this);
     lay->setContentsMargins(16, 16, 16, 16);
@@ -102,14 +95,16 @@ ResultDialog::ResultDialog(QWidget* parent)
     connect(okBtn, &QPushButton::clicked, this, &QDialog::accept);
 }
 
-// 根据挑战结果和剩余时间计算评分等级，挑战失败为D，挑战成功根据剩余时间分为S/A/B/C四个等级
-QString ResultDialog::calcGrade(bool win, int usedSec, int leftSec) const
+// 根据挑战结果和剩余时间占比计算评分等级，挑战失败为D，挑战成功分为S/A/B/C四个等级
+QString ResultDialog::calcGrade(bool win, int totalSec, int leftSec) const
 {
-    Q_UNUSED(usedSec);
     if (!win) return "D";
-    if (leftSec >= 180) return "S";
-    if (leftSec >= 90)  return "A";
-    if (leftSec >= 30)  return "B";
+    if (totalSec <= 0) return "C";
+
+    // 按剩余时间占总时长的比例评级（默认 10 分钟时对应 180s/90s/30s），避免自定义时长导致评级失真
+    if (leftSec * 100 >= totalSec * 30) return "S";
+    if (leftSec * 100 >= totalSec * 15) return "A";
+    if (leftSec * 100 >= totalSec * 5)  return "B";
     return "C";
 }
 
@@ -140,7 +135,7 @@ void ResultDialog::setResult(bool win, int totalSec, int leftSec, int removedPai
         .arg(leftRem, 2, 10, QChar('0'))
         .arg(removedPairs));
 
-    const QString g = calcGrade(win, usedSec, leftSec);
+    const QString g = calcGrade(win, totalSec, leftSec);
     gradeLabel->setText("评分  " + g);
 
     // 胜负差异化配色

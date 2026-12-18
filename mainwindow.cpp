@@ -11,7 +11,6 @@
 #include "aboutdialog.h"
 #include "audiomanager.h"
 #include "uistyle.h"
-#include "windowround.h"
 #include "classicrankdialog.h"
 #include "rankselectdialog.h"
 #include "thememanager.h"
@@ -123,6 +122,8 @@ void MainWindow::initUI()
     connect(btnMin, &QPushButton::clicked, this, &QWidget::showMinimized);
     connect(btnClose, &QPushButton::clicked, this, &QWidget::close);
 
+    installTopBarDrag(topBar, this);
+
     root->addWidget(topBar);
 
 	// 中部功能区，包含各个游戏模式的入口按钮
@@ -193,8 +194,6 @@ void MainWindow::initUI()
 
     root->addLayout(bottomBar);
 
-    btnExit = btnAbout;
-
     connect(btnClassic, &QPushButton::clicked, this, &MainWindow::openClassicMode);
     connect(btnRelax, &QPushButton::clicked, this, &MainWindow::openRelaxMode);
     connect(btnTimed, &QPushButton::clicked, this, &MainWindow::openTimedMode);
@@ -247,6 +246,7 @@ void MainWindow::initUI()
 // 打开各个游戏模式的窗口，并关闭主菜单窗口
 void MainWindow::openClassicMode() {
     ClassicWindow* w = new ClassicWindow();
+    w->setAttribute(Qt::WA_DeleteOnClose, true);
     w->move(this->pos());
     w->show();
     close();
@@ -254,6 +254,7 @@ void MainWindow::openClassicMode() {
 
 void MainWindow::openRelaxMode() {
     RelaxWindow* w = new RelaxWindow();
+    w->setAttribute(Qt::WA_DeleteOnClose, true);
     w->move(this->pos());
     w->show();
     close();
@@ -261,6 +262,7 @@ void MainWindow::openRelaxMode() {
 
 void MainWindow::openTimedMode() {
     TimedWindow* w = new TimedWindow();
+    w->setAttribute(Qt::WA_DeleteOnClose, true);
     w->move(this->pos());
     w->show();
     close();
@@ -274,6 +276,7 @@ void MainWindow::openLevelMode() {
     if (level < 1 || level > 3) return;
 
     LevelWindow* w = new LevelWindow(level);
+    w->setAttribute(Qt::WA_DeleteOnClose, true);
     w->move(this->pos());
     w->show();
     close();
@@ -285,28 +288,10 @@ void MainWindow::openCustomMode() {
         delete w;
         return;
     }
+    w->setAttribute(Qt::WA_DeleteOnClose, true);
     w->move(this->pos());
     w->show();
     close();
-}
-
-// 实现窗口拖动
-void MainWindow::mousePressEvent(QMouseEvent* event)
-{
-    if (handleWindowDragMousePress(this, event, m_dragState)) return;
-    QMainWindow::mousePressEvent(event);
-}
-
-void MainWindow::mouseMoveEvent(QMouseEvent* event)
-{
-    if (handleWindowDragMouseMove(this, event, m_dragState)) return;
-    QMainWindow::mouseMoveEvent(event);
-}
-
-void MainWindow::mouseReleaseEvent(QMouseEvent* event)
-{
-    handleWindowDragMouseRelease(event, m_dragState);
-    QMainWindow::mouseReleaseEvent(event);
 }
 
 // 实现窗口背景绘制和圆角效果

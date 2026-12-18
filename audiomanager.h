@@ -7,6 +7,7 @@
 class QMediaPlayer;
 class QAudioOutput;
 class QSoundEffect;
+class QTimer;
 
 class AudioManager : public QObject
 {
@@ -15,6 +16,7 @@ public:
     static AudioManager& instance();
 
     void init();                       // 初始化播放器与音效对象
+    void shutdown();                   // 退出前释放音频对象
     void playBgm(const QString& res);  // 例如 ":/audio/bgm.mp3"
     void stopBgm();
 
@@ -30,16 +32,15 @@ public:
     void playClickSfx();
     void playClearSfx();
 
-signals:
-    void audioStateChanged();
-
 private:
     explicit AudioManager(QObject* parent = nullptr);
     AudioManager(const AudioManager&) = delete;
     AudioManager& operator=(const AudioManager&) = delete;
-    void saveSettings();
+    void saveSettings();      // 防抖延迟保存
+    void saveSettingsNow();   // 立即写入配置文件
 
 private:
+    QTimer* m_saveTimer = nullptr;
     QMediaPlayer* m_player;
     QAudioOutput* m_output;
 

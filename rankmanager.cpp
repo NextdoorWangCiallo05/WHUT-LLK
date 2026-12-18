@@ -1,13 +1,20 @@
 #include "rankmanager.h"
+#include "rankutil.h"
 
 #include <QStandardPaths>
 #include <QDir>
 #include <QFile>
+#include <QSaveFile>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QJsonParseError>
 #include <QTextStream>
 #include <algorithm>
+
+namespace {
+constexpr int kMaxRankSeconds = 24 * 3600;
+}
 
 /// 排行榜管理器实现
 RankManager& RankManager::instance()
@@ -29,16 +36,23 @@ void RankManager::load()
 {
     m_records.clear();
 
-    QFile f(storagePath());
+    const QString path = storagePath();
+    QFile f(path);
     if (!f.open(QIODevice::ReadOnly))
         return;
 
     const QByteArray data = f.readAll();
     f.close();
 
-    const QJsonDocument doc = QJsonDocument::fromJson(data);
-    if (!doc.isArray())
+    QJsonParseError parseError{};
+    const QJsonDocument doc = QJsonDocument::fromJson(data, &parseError);
+    if (parseError.error != QJsonParseError::NoError || !doc.isArray()) {
+        // 数据损坏时备份原文件，避免后续保存覆盖导致原始成绩丢失
+        const QString bakPath = path + ".bak";
+        QFile::remove(bakPath);
+        QFile::rename(path, bakPath);
         return;
+    }
 
     const QJsonArray arr = doc.array();
     for (const auto& v : arr) {
@@ -46,8 +60,8 @@ void RankManager::load()
         QJsonObject o = v.toObject();
 
         RankRecord rec;
-        rec.nickname = o.value("nickname").toString("Anonymous");
-        rec.leftSec = o.value("leftSec").toInt(0);
+        rec.nickname = rankNormalizeNickname(o.value("nickname").toString(QStringLiteral("Anonymous")));
+        rec.leftSec = qBound(0, o.value("leftSec").toInt(0), kMaxRankSeconds);
         rec.dateTime = QDateTime::fromString(o.value("dateTime").toString(), Qt::ISODate);
 
         if (!rec.dateTime.isValid())
@@ -59,7 +73,7 @@ void RankManager::load()
     sortAndTrim();
 }
 
-// 保存排行榜数据
+// 保存排行榜数据（通过 QSaveFile 原子写入，避免写入中断损坏文件）
 void RankManager::save()
 {
     sortAndTrim();
@@ -73,21 +87,20 @@ void RankManager::save()
         arr.push_back(o);
     }
 
-    QFile f(storagePath());
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate))
+    QSaveFile f(storagePath());
+    if (!f.open(QIODevice::WriteOnly))
         return;
 
     f.write(QJsonDocument(arr).toJson(QJsonDocument::Indented));
-    f.close();
+    f.commit();
 }
 
 // 添加排行榜记录
 void RankManager::addRecord(const QString& nickname, int leftSec)
 {
     RankRecord rec;
-    QString name = nickname.trimmed();
-    rec.nickname = name.isEmpty() ? QStringLiteral("Anonymous") : name;
-    rec.leftSec = leftSec;
+    rec.nickname = rankNormalizeNickname(nickname);
+    rec.leftSec = qBound(0, leftSec, kMaxRankSeconds);
     rec.dateTime = QDateTime::currentDateTime();
 
     m_records.push_back(rec);
@@ -133,11 +146,10 @@ bool RankManager::exportToCsv(const QString& filePath) const
 
     QTextStream out(&f);
     out.setEncoding(QStringConverter::Utf8);
+    out << QChar(0xFEFF); // UTF-8 BOM，避免 Excel 直接打开中文乱码
     out << "nickname,leftSec,dateTime\n";
     for (const auto& r : m_records) {
-        QString nick = r.nickname;
-        nick.replace("\"", "\"\"");
-        out << "\"" << nick << "\","
+        out << "\"" << rankCsvNickname(r.nickname) << "\","
             << r.leftSec << ","
             << r.dateTime.toString(Qt::ISODate) << "\n";
     }

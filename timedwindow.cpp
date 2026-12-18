@@ -14,7 +14,9 @@
 #include <QHBoxLayout>
 #include <QVBoxLayout>
 #include <QSettings>
-#include <typeinfo>
+
+// 倒计时刷新间隔（毫秒）：基于经过时间计算剩余秒数，刷新间隔只影响显示精度
+static constexpr int kTimingTickMs = 200;
 
 // 将剩余时间格式化为 mm:ss 形式
 QString TimedWindow::formatTime(int sec) const
@@ -33,7 +35,7 @@ TimedWindow::TimedWindow(QWidget* parent, bool autoStart) : GameWindow(parent)
     setWindowTitle("计时模式");
     setModeTitle("计时模式");
 
-    QSettings s("YourCompany", "LLK_Refresh");
+    QSettings s;
     totalSec = s.value("game/timedModeTotalSec", 600).toInt();
     if (totalSec < 60) totalSec = 60;
     if (totalSec > 3600) totalSec = 3600;
@@ -99,28 +101,27 @@ TimedWindow::TimedWindow(QWidget* parent, bool autoStart) : GameWindow(parent)
     disconnect(btnBack, nullptr, nullptr, nullptr);
     connect(btnBack, &QPushButton::clicked, this, [this]() {
         if (m_forceClosing || gameFinished) {
-            if (timer) timer->stop();
+            stopTiming();
             backToMain();
             return;
         }
 
-        const bool ok = GlassMessageBox::question(this, "提示", "你真的要退出吗？退出后不会保存当前进度。");
-        if (!ok) {
-            if (timer && !isPaused && !gameFinished && !timer->isActive()) {
-                timer->start(1000);
-            }
-            return;
-        }
+        pauseForModalDialog();
+        const bool ok = GlassMessageBox::question(this, "提示", "你真的要退出吗？退出后将返回主菜单，不保存当前进度。");
+        resumeAfterModalDialog();
+        if (!ok) return;
 
-        if (timer) timer->stop();
+        stopTiming();
         backToMain();
         });
 
-    connect(btnPause, &QPushButton::clicked, this, [=]() {
+    connect(btnPause, &QPushButton::clicked, this, [this]() {
+        if (gameFinished) return;
         setPaused(!isPaused);
         });
 
     timer = new QTimer(this);
+    timer->setTimerType(Qt::PreciseTimer);
     connect(timer, &QTimer::timeout, this, &TimedWindow::onTimerTimeout);
 
     if (autoStart) {
@@ -136,18 +137,21 @@ void TimedWindow::initGame()
     m_control->initMap(8, 12);
 
     leftSec = totalSec;
+    m_elapsedMs = 0;
+    m_clock.invalidate();
     removedPairs = 0;
     gameFinished = false;
     isPaused = false;
     m_control->setInputEnabled(true);
 
-    if (labTime) {
-        labTime->setText(QString("剩余 %1 / 总计 %2")
-            .arg(formatTime(leftSec))
-            .arg(formatTime(totalSec)));
-    }
+    updateTimeLabel();
 
-    if (btnPause) btnPause->setText("暂停");
+    if (btnPause) {
+        btnPause->setText("暂停");
+        btnPause->setEnabled(true);
+    }
+    if (btnReset) btnReset->setEnabled(true);
+    if (btnHint) btnHint->setEnabled(true);
     if (pauseMask) pauseMask->hide();
 }
 
@@ -156,22 +160,69 @@ void TimedWindow::startGame()
 {
     createBoard();
     refreshBoard();
-    if (timer) timer->start(1000);
+    startTiming();
 }
 
-// 每秒更新剩余时间，时间耗尽时结束游戏
+// 开始/停止计时（仅累计真实经过时间，暂停或弹窗期间不计时）
+void TimedWindow::startTiming()
+{
+    if (gameFinished || isPaused) return;
+    if (!m_clock.isValid()) m_clock.start();
+    if (timer && !timer->isActive()) timer->start(kTimingTickMs);
+}
+
+void TimedWindow::stopTiming()
+{
+    if (m_clock.isValid()) {
+        m_elapsedMs += m_clock.elapsed();
+        m_clock.invalidate();
+    }
+    if (timer) timer->stop();
+}
+
+// 根据真实经过时间计算剩余秒数
+int TimedWindow::computeLeftSec() const
+{
+    qint64 elapsed = m_elapsedMs;
+    if (m_clock.isValid()) elapsed += m_clock.elapsed();
+
+    const qint64 totalMs = static_cast<qint64>(totalSec) * 1000;
+    if (elapsed >= totalMs) return 0;
+    return totalSec - static_cast<int>(elapsed / 1000);
+}
+
+// 刷新剩余时间标签
+void TimedWindow::updateTimeLabel()
+{
+    if (!labTime) return;
+    labTime->setText(QString("剩余 %1 / 总计 %2")
+        .arg(formatTime(leftSec))
+        .arg(formatTime(totalSec)));
+}
+
+// 弹窗期间冻结计时，关闭弹窗后恢复
+void TimedWindow::pauseForModalDialog()
+{
+    if (isPaused || gameFinished) return;
+    stopTiming();
+}
+
+void TimedWindow::resumeAfterModalDialog()
+{
+    if (isPaused || gameFinished) return;
+    startTiming();
+}
+
+// 按实际经过时间刷新剩余时间，时间耗尽时结束游戏
 void TimedWindow::onTimerTimeout()
 {
     if (gameFinished || isPaused) return;
-    if (leftSec <= 0) return;
 
-    --leftSec;
+    const int newLeft = computeLeftSec();
+    if (newLeft == leftSec) return;
 
-    if (labTime) {
-        labTime->setText(QString("剩余 %1 / 总计 %2")
-            .arg(formatTime(leftSec))
-            .arg(formatTime(totalSec)));
-    }
+    leftSec = newLeft;
+    updateTimeLabel();
 
     if (leftSec <= 0) {
         finishTimedGame(false);
@@ -184,8 +235,7 @@ void TimedWindow::onPairRemoved()
     if (gameFinished) return;
     removedPairs++;
     if (m_control->isEmpty()) {
-        if (timer) timer->stop();
-        finishTimedGame(true);
+        onGameCleared();
     }
 }
 
@@ -195,11 +245,16 @@ void TimedWindow::finishTimedGame(bool win)
     if (gameFinished) return;
     gameFinished = true;
 
-    if (timer) timer->stop();
+    leftSec = win ? computeLeftSec() : 0;
+    stopTiming();
     m_control->setInputEnabled(false);
+    if (btnPause) btnPause->setEnabled(false);
+    if (btnReset) btnReset->setEnabled(false);
+    if (btnHint) btnHint->setEnabled(false);
+    updateTimeLabel();
 
-    // 仅“计时模式本体”写入排行榜；关卡模式(LevelWindow)不写入
-    if (win && typeid(*this) == typeid(TimedWindow)) {
+    // 仅“计时模式本体”写入排行榜；关卡模式(LevelWindow)通过 shouldRecordRank() 排除
+    if (win && shouldRecordRank()) {
         bool ok = false;
         QString nickname = QInputDialog::getText(
             this,
@@ -230,11 +285,15 @@ void TimedWindow::onGameCleared()
 // 暂停或恢复游戏，更新界面状态和计时器
 void TimedWindow::setPaused(bool paused)
 {
+    if (gameFinished) return;
+
     isPaused = paused;
     m_control->setInputEnabled(!paused);
+    if (btnReset) btnReset->setEnabled(!paused);
+    if (btnHint) btnHint->setEnabled(!paused);
 
     if (paused) {
-        if (timer) timer->stop();
+        stopTiming();
         updatePauseMaskGeometry();
         if (pauseMask) {
             pauseMask->show();
@@ -244,7 +303,7 @@ void TimedWindow::setPaused(bool paused)
     }
     else {
         if (pauseMask) pauseMask->hide();
-        if (timer && !gameFinished) timer->start(1000);
+        startTiming();
         if (btnPause) btnPause->setText("暂停");
     }
 }
@@ -284,21 +343,22 @@ QString TimedWindow::helpText() const
 void TimedWindow::closeEvent(QCloseEvent* event)
 {
     if (m_forceClosing || gameFinished) {
-        if (timer) timer->stop();
+        stopTiming();
         event->accept();
         return;
     }
 
-    const bool ok = GlassMessageBox::question(this, "提示", "你真的要退出吗");
+    pauseForModalDialog();
+    const bool ok = GlassMessageBox::question(this, "提示", "你真的要退出吗？退出后将返回主菜单，不保存当前进度。");
+    resumeAfterModalDialog();
     if (!ok) {
         event->ignore();
-        if (timer && !isPaused && !gameFinished && !timer->isActive()) {
-            timer->start(1000);
-        }
         return;
     }
 
-    m_forceClosing = true;
-    if (timer) timer->stop();
-    event->accept();
+    event->ignore();
+    QTimer::singleShot(0, this, [this]() {
+        stopTiming();
+        backToMain();
+        });
 }

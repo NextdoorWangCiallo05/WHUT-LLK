@@ -26,6 +26,11 @@ GameControl::~GameControl()
 // 初始化地图，设置行列数，并让 GameLogic 创建地图数据
 void GameControl::initMap(int rows, int cols)
 {
+    if (rows < 2) rows = 2;
+    if (cols < 2) cols = 2;
+    // 保证格子总数为偶数，避免出现无法配对的单个格子
+    if ((rows * cols) % 2 != 0) ++cols;
+
     m_rows = rows;
     m_cols = cols;
     m_logic->initMap(rows, cols);
@@ -35,6 +40,7 @@ void GameControl::initMap(int rows, int cols)
 void GameControl::resetState()
 {
     ++m_boardEpoch;
+    ++m_matchSeq;
     m_hasSelected = false;
     m_hasHint = false;
     clearLinkPath();
@@ -83,9 +89,11 @@ void GameControl::handleCellClick(int x, int y)
         emit cellsRemoved(m_lastPoint, cur);
 
         const quint64 epochAtSchedule = m_boardEpoch;
+        // 用序号区分连续多次消除，避免前一次的延迟回调清掉后一次的连线
+        const quint64 matchSeq = ++m_matchSeq;
 
-        QTimer::singleShot(120, this, [this, epochAtSchedule]() {
-            if (m_boardEpoch != epochAtSchedule) return;
+        QTimer::singleShot(120, this, [this, epochAtSchedule, matchSeq]() {
+            if (m_boardEpoch != epochAtSchedule || m_matchSeq != matchSeq) return;
 
             clearLinkPath();
             checkPostRemoveState();
@@ -100,10 +108,21 @@ void GameControl::handleCellClick(int x, int y)
     }
 }
 
+// 清除选中状态，并通知界面取消选中样式
+void GameControl::clearSelectionState()
+{
+    if (!m_hasSelected) return;
+    emit cellDeselected(m_lastPoint.x, m_lastPoint.y);
+    m_hasSelected = false;
+}
+
 // 显示提示：寻找一对可连接的单元格，如果找到则发出信号显示提示；如果没有找到，根据设置决定是否自动洗牌或提示用户需要手动洗牌
 void GameControl::showHint()
 {
     clearHintStyle();
+
+    // 棋盘已清空（等待结算的短暂窗口）时不再提示重排
+    if (!m_logic || m_logic->isMapEmpty()) return;
 
     Point a, b;
     if (m_logic->findHintPair(a, b)) {
@@ -113,12 +132,19 @@ void GameControl::showHint()
         emit hintDisplayed(a, b);
     }
     else {
-        QSettings s("YourCompany", "LLK_Refresh");
+        QSettings s;
         bool autoShuffle = s.value("game/autoShuffle", true).toBool();
 
         if (autoShuffle) {
-            shuffleUntilSolvable();
-            emit noSolutionAutoShuffled();
+            // 自动重排会打乱棋盘，旧坐标的选中/连线状态必须同步清除
+            clearSelectionState();
+            clearLinkPath();
+            if (shuffleUntilSolvable()) {
+                emit noSolutionAutoShuffled();
+            }
+            else {
+                emit noSolutionManualShuffleNeeded();
+            }
         }
         else {
             emit noSolutionManualShuffleNeeded();
@@ -152,10 +178,13 @@ void GameControl::clearLinkPath()
     emit linkPathCleared();
 }
 
-// 洗牌：调用 GameLogic 的 shuffleMap 方法随机打乱地图数据
-void GameControl::shuffle()
+// 重排：清空残留的选中/提示/连线状态，并保证重排后的棋盘有解
+bool GameControl::shuffle()
 {
-    m_logic->shuffleMap();
+    clearHintStyle();
+    clearSelectionState();
+    clearLinkPath();
+    return m_logic->shuffleUntilSolvable();
 }
 
 // 洗牌直到可解：调用 GameLogic 的 shuffleUntilSolvable 方法，尝试多次洗牌直到找到一个有解的地图，返回是否成功
@@ -212,12 +241,6 @@ void GameControl::setInputEnabled(bool enabled)
     m_inputEnabled = enabled;
 }
 
-// 获取当前棋盘状态的 epoch：返回一个递增的整数，表示当前棋盘状态的版本，用于使任何未完成的动画或操作失效
-void GameControl::incrementEpoch()
-{
-    ++m_boardEpoch;
-}
-
 // 检查移除单元格后的状态：如果地图为空则发出游戏完成信号；如果没有任何解则根据设置决定是否自动洗牌或提示用户需要手动洗牌
 void GameControl::checkPostRemoveState()
 {
@@ -227,12 +250,18 @@ void GameControl::checkPostRemoveState()
     }
 
     if (!m_logic->hasAnySolution()) {
-        QSettings s("YourCompany", "LLK_Refresh");
+        QSettings s;
         bool autoShuffle = s.value("game/autoShuffle", true).toBool();
 
         if (autoShuffle) {
-            m_logic->shuffleUntilSolvable();
-            emit noSolutionAutoShuffled();
+            clearSelectionState();
+            clearLinkPath();
+            if (m_logic->shuffleUntilSolvable()) {
+                emit noSolutionAutoShuffled();
+            }
+            else {
+                emit noSolutionManualShuffleNeeded();
+            }
         }
         else {
             emit noSolutionManualShuffleNeeded();

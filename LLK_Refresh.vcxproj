@@ -36,12 +36,12 @@
     <Import Project="$(QtMsBuild)\qt_defaults.props" />
   </ImportGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)' == 'Debug|x64'" Label="QtSettings">
-    <QtInstall>6.11.0_msvc2022_64</QtInstall>
+    <QtInstall>6.12.1_msvc2022_64</QtInstall>
     <QtModules>core;gui;widgets;multimedia</QtModules>
     <QtBuildConfig>debug</QtBuildConfig>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)' == 'Release|x64'" Label="QtSettings">
-    <QtInstall>6.11.0_msvc2022_64</QtInstall>
+    <QtInstall>6.12.1_msvc2022_64</QtInstall>
     <QtModules>core;gui;widgets;multimedia</QtModules>
     <QtBuildConfig>release</QtBuildConfig>
   </PropertyGroup>
@@ -70,6 +70,7 @@
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)' == 'Debug|x64'" Label="Configuration">
     <ClCompile>
+      <AdditionalOptions>/utf-8 %(AdditionalOptions)</AdditionalOptions>
       <MultiProcessorCompilation>true</MultiProcessorCompilation>
       <WarningLevel>Level3</WarningLevel>
       <SDLCheck>true</SDLCheck>
@@ -113,6 +114,7 @@
     <ClCompile Include="main.cpp" />
     <ClCompile Include="mainwindow.cpp" />
     <ClCompile Include="rankdialog.cpp" />
+    <ClCompile Include="rankdialogbase.cpp" />
     <ClCompile Include="rankmanager.cpp" />
     <ClCompile Include="rankselectdialog.cpp" />
     <ClCompile Include="relaxwindow.cpp" />
@@ -132,9 +134,10 @@
     <ClInclude Include="glassmessagebox.h" />
     <QtMoc Include="rankselectdialog.h" />
     <ClInclude Include="windowdrag.h" />
-    <ClInclude Include="windowround.h" />
+    <ClInclude Include="rankdialogbase.h" />
     <QtMoc Include="rankdialog.h" />
     <ClInclude Include="rankmanager.h" />
+    <ClInclude Include="rankutil.h" />
     <ClInclude Include="resource.h" />
     <ClInclude Include="uistyle.h" />
     <QtMoc Include="resultdialog.h" />

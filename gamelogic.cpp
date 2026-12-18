@@ -42,6 +42,14 @@ GameLogic::~GameLogic()
 // 初始化地图，设置行数和列数，并生成配对的数字填充地图，同时重置解决方案缓存
 void GameLogic::initMap(int rows, int cols)
 {
+    if (rows <= 0 || cols <= 0) {
+        m_rows = 0;
+        m_cols = 0;
+        m_map.clear();
+        invalidateSolutionCache();
+        return;
+    }
+
     m_rows = rows;
     m_cols = cols;
     m_map.assign(m_rows, std::vector<int>(m_cols, EMPTY));
@@ -197,15 +205,20 @@ bool GameLogic::hasAnySolution()
     return m_hasSolutionCached;
 }
 
-// 洗牌地图直到存在可连接的点，最多尝试 maxTry 次，如果成功则返回 true，否则返回 false
+// 洗牌地图直到存在可连接的点，最多尝试 maxTry 次，如果成功则返回 true；失败时恢复原布局并返回 false
 bool GameLogic::shuffleUntilSolvable(int maxTry)
 {
     if (isMapEmpty()) return true;
 
+    const auto backup = m_map;
     for (int t = 0; t < maxTry; ++t) {
         shuffleMap();
         if (hasAnySolution()) return true;
     }
+
+    // 所有尝试都无解：恢复原布局，保证逻辑棋盘与界面保持一致
+    m_map = backup;
+    invalidateSolutionCache();
     return false;
 }
 
@@ -392,5 +405,7 @@ bool GameLogic::canConnectByBFS(Point a, Point b, std::vector<Point>* path)
 void GameLogic::setMaxType(int n)
 {
     if (n < 1) n = 1;
+    if (m_maxType == n) return;
     m_maxType = n;
+    invalidateSolutionCache();
 }

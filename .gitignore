@@ -1,0 +1,35 @@
+# Visual Studio / MSBuild
+.vs/
+x64/
+Debug/
+Release/
+LLK_Refresh/
+*.obj
+*.pdb
+*.ilk
+*.idb
+*.pch
+*.ipdb
+*.iobj
+*.tlog
+*.log
+*.recipe
+*.vcxproj.user
+*.aps
+*.sdf
+*.opensdf
+*.suo
+*.user
+
+# Qt 生成文件
+moc_*.cpp
+moc_*.h
+qrc_*.cpp
+ui_*.h
+*.moc
+
+# 其他
+*.tmp
+*.bak
+Thumbs.db
+desktop.ini

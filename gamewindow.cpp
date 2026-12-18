@@ -115,6 +115,7 @@ GameWindow::GameWindow(QWidget* parent)
     m_forceClosing(false)
 {
     setWindowFlags(Qt::FramelessWindowHint | Qt::Window);
+    setAttribute(Qt::WA_DeleteOnClose, true);
     setFixedSize(800, 600);
     setAutoFillBackground(false);
 
@@ -191,6 +192,8 @@ GameWindow::GameWindow(QWidget* parent)
     connect(btnMin, &QPushButton::clicked, this, &QWidget::showMinimized);
     connect(btnClose, &QPushButton::clicked, this, &QWidget::close);
 
+    installTopBarDrag(topWidget, this);
+
     globalLayout->addWidget(topWidget);
 
     infoWidget = new QWidget(this);
@@ -243,16 +246,6 @@ GameWindow::GameWindow(QWidget* parent)
     globalLayout->addStretch(1);
 
     setLayout(globalLayout);
-
-    m_linkFadeAnim = new QVariantAnimation(this);
-    m_linkFadeAnim->setDuration(200);
-    connect(m_linkFadeAnim, &QVariantAnimation::valueChanged, this, [this](const QVariant& v) {
-        m_linkAlpha = v.toReal();
-        update();
-        });
-    connect(m_linkFadeAnim, &QVariantAnimation::finished, this, [this]() {
-        m_control->clearLinkPath();
-        });
 }
 
 GameWindow::~GameWindow()
@@ -295,15 +288,26 @@ void GameWindow::setupCommonModeButtons(const QColor& baseColor, bool withPauseB
 
     connect(btnBack, &QPushButton::clicked, this, [this]() {
         if (!m_forceClosing && !isGameFinished()) {
-            if (!GlassMessageBox::question(this, "提示", "你真的要退出吗？退出后不会保存当前进度。")) return;
+            pauseForModalDialog();
+            const bool ok = GlassMessageBox::question(this, "提示", "你真的要退出吗？退出后不会保存当前进度。");
+            resumeAfterModalDialog();
+            if (!ok) return;
         }
         backToMain();
         });
 
     connect(btnReset, &QPushButton::clicked, this, [this]() {
-        m_control->shuffle();
+        if (isGameFinished()) return;
+        const bool ok = m_control->shuffle();
         refreshBoard();
-        GlassMessageBox::information(this, "提示", "图案已重排！");
+        pauseForModalDialog();
+        if (ok) {
+            GlassMessageBox::information(this, "提示", "图案已重排！");
+        }
+        else {
+            GlassMessageBox::warning(this, "提示", "重排失败，请重试。");
+        }
+        resumeAfterModalDialog();
         });
 
     connect(btnHint, &QPushButton::clicked, this, [this]() {
@@ -314,7 +318,9 @@ void GameWindow::setupCommonModeButtons(const QColor& baseColor, bool withPauseB
         HelpDialog dlg(this);
         dlg.setHelpTitle(helpTitle());
         dlg.setHelpText(helpText());
+        pauseForModalDialog();
         dlg.exec();
+        resumeAfterModalDialog();
         });
 }
 
@@ -345,16 +351,27 @@ void GameWindow::backToMain()
     m_forceClosing = true;
 
     MainWindow* w = new MainWindow();
+    w->setAttribute(Qt::WA_DeleteOnClose, true);
     w->move(this->pos());
     w->show();
 
     close();
 }
 
+// 重置当前分数显示
+void GameWindow::resetScore()
+{
+    m_score = 0;
+    if (m_scoreLabel) {
+        m_scoreLabel->setText("当前分数: 0");
+    }
+}
+
 // 创建游戏棋盘，根据 GameControl 的行列数动态生成 QPushButton 作为单元格，并连接点击事件处理函数，同时根据窗口大小适应性调整单元格大小，确保在不同屏幕尺寸下都有良好的显示效果
 void GameWindow::createBoard()
 {
     m_control->resetState();
+    resetScore();
 
     if (cells) {
         for (int i = 0; i < m_cellsCount; ++i) {
@@ -434,17 +451,12 @@ void GameWindow::refreshCell(int x, int y)
     }
 }
 
-// 刷新多个单元格的显示，接受一个 Point 类型的向量，依次调用 refreshCell 刷新每个指定位置的单元格
-void GameWindow::refreshCells(const std::vector<Point>& pts)
-{
-    for (const auto& p : pts) {
-        refreshCell(p.x, p.y);
-    }
-}
-
-// 处理单元格点击事件，首先播放点击音效，然后调用 GameControl 的 handleCellClick 方法处理游戏逻辑，根据点击位置更新游戏状态并刷新 UI 显示
+// 处理单元格点击事件：仅在输入启用且点击非空格子时播放点击音效并交给 GameControl 处理
 void GameWindow::onCellClicked(int x, int y)
 {
+    if (!m_control->inputEnabled()) return;
+    if (m_control->getMapData(x, y) == 0) return;
+
     AudioManager::instance().playClickSfx();
     m_control->handleCellClick(x, y);
 }
@@ -474,8 +486,11 @@ void GameWindow::paintEvent(QPaintEvent* event)
         m_bgScaledSize = size();
     }
 
-    QPainter bg(this);
-    bg.drawPixmap(rect(), m_bgScaled);
+    // 限定背景绘制的作用域，确保 painter 在绘制连线前结束
+    {
+        QPainter bg(this);
+        bg.drawPixmap(rect(), m_bgScaled);
+    }
 
     QWidget::paintEvent(event);
 
@@ -509,27 +524,6 @@ void GameWindow::paintEvent(QPaintEvent* event)
     }
 }
 
-// 处理窗口拖动的鼠标事件，首先调用 handleWindowDragMousePress、handleWindowDragMouseMove 和 handleWindowDragMouseRelease 函数处理窗口拖动逻辑，如果事件被处理则直接返回，否则调用基类的事件处理函数继续处理其他鼠标事件
-void GameWindow::mousePressEvent(QMouseEvent* event)
-{
-    if (handleWindowDragMousePress(this, event, m_dragState)) return;
-    QWidget::mousePressEvent(event);
-}
-
-// 处理窗口拖动的鼠标事件，首先调用 handleWindowDragMousePress、handleWindowDragMouseMove 和 handleWindowDragMouseRelease 函数处理窗口拖动逻辑，如果事件被处理则直接返回，否则调用基类的事件处理函数继续处理其他鼠标事件
-void GameWindow::mouseMoveEvent(QMouseEvent* event)
-{
-    if (handleWindowDragMouseMove(this, event, m_dragState)) return;
-    QWidget::mouseMoveEvent(event);
-}
-
-// 处理窗口拖动的鼠标事件，首先调用 handleWindowDragMousePress、handleWindowDragMouseMove 和 handleWindowDragMouseRelease 函数处理窗口拖动逻辑，如果事件被处理则直接返回，否则调用基类的事件处理函数继续处理其他鼠标事件
-void GameWindow::mouseReleaseEvent(QMouseEvent* event)
-{
-    handleWindowDragMouseRelease(event, m_dragState);
-    QWidget::mouseReleaseEvent(event);
-}
-
 // 游戏完成时的处理函数，首先显示一个信息对话框提示用户消除成功，然后调用 backToMain 函数返回主菜单
 void GameWindow::onGameCleared()
 {
@@ -550,16 +544,24 @@ bool GameWindow::confirmExitIfNeeded()
     return GlassMessageBox::question(this, "提示", "你真的要退出吗？退出后不会保存当前进度。");
 }
 
-// 处理窗口关闭事件，首先检查当前窗口是否为 TimedWindow 类型，如果是则直接调用基类的事件处理函数关闭窗口，否则根据强制关闭标志和游戏完成状态决定是否弹出确认对话框询问用户是否退出，如果用户确认则接受事件关闭窗口，否则忽略事件继续保持窗口打开状态
+// 处理窗口关闭事件：未结束时确认是否退出，确认后返回主菜单而不是直接退出整个程序
 void GameWindow::closeEvent(QCloseEvent* event)
 {
-    if (dynamic_cast<TimedWindow*>(this) != nullptr) {
-        QWidget::closeEvent(event);
+    if (m_forceClosing) {
+        event->accept();
         return;
     }
 
-    if (m_forceClosing || confirmExitIfNeeded()) event->accept();
-    else event->ignore();
+    pauseForModalDialog();
+    const bool canExit = confirmExitIfNeeded();
+    resumeAfterModalDialog();
+    if (!canExit) {
+        event->ignore();
+        return;
+    }
+
+    event->ignore();
+    QTimer::singleShot(0, this, [this]() { backToMain(); });
 }
 
 // 处理 GameControl 的 cellSelected 信号，首先检查 cells 数组是否有效，然后根据传入的 x 和 y 坐标计算对应的单元格索引，如果索引有效且对应的单元格存在，则将该单元格的样式设置为选中状态
@@ -605,9 +607,9 @@ void GameWindow::onControlPairMatched(Point a, Point b, const std::vector<Point>
     Q_UNUSED(path);
     AudioManager::instance().playClearSfx();
 
-    // 读取分数设置，默认 5 分
-    QSettings s("YourCompany", "LLK_Refresh");
-    int scorePerPair = s.value("game/scorePerPair", 5).toInt();
+    // 读取分数设置，默认 5 分（限制在合法范围内，防止配置文件被篡改导致异常）
+    QSettings s;
+    int scorePerPair = qBound(1, s.value("game/scorePerPair", 5).toInt(), 100);
 
     m_score += scorePerPair;
     if (m_scoreLabel) {
@@ -685,11 +687,17 @@ void GameWindow::onControlGameCleared()
 void GameWindow::onControlNoSolutionAutoShuffled()
 {
     refreshBoard();
+    pauseForModalDialog();
     GlassMessageBox::information(this, "提示", "当前无可消除对子，已自动重排。");
+    resumeAfterModalDialog();
 }
 
 // 处理 GameControl 的 noSolutionManualShuffleNeeded 信号，显示一个信息对话框提示用户当前无可消除对子需要手动点击重排
 void GameWindow::onControlNoSolutionManualShuffleNeeded()
 {
+    // 刷新棋盘，确保自动重排失败等情况下界面与逻辑数据保持一致
+    refreshBoard();
+    pauseForModalDialog();
     GlassMessageBox::information(this, "提示", "当前无可消除对子，请手动点击重排。");
+    resumeAfterModalDialog();
 }
